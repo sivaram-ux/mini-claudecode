@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import signal
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -97,8 +99,10 @@ class Agent:
                 assistant_msg = None
                 text_started = False
 
-                # Show a spinner while we wait for the first event from the model.
-                thinking = self.console.status("[cyan]working…[/cyan] thinking", spinner="dots")
+                # Show an in-place spinner while waiting for the first token from the model.
+                thinking = self.console.status(
+                    "[dim]thinking…[/dim]", spinner="dots", spinner_style="cyan"
+                )
                 thinking.start()
                 spinner_active = True
 
@@ -181,8 +185,7 @@ class Agent:
                         self.console.print(f"  [red]✗ denied: {reason}[/red]")
                     else:
                         label = self._working_label(name, args)
-                        with self.console.status(f"[cyan]working…[/cyan] {label}", spinner="dots"):
-                            out, is_error = tools_mod.call_tool(name, args)
+                        out, is_error = self._run_with_spinner(label, name, args)
                         result = out
                         self._log_to_memory(name, args, out, is_error)
                         self._print_tool_result(is_error, out)
@@ -212,6 +215,29 @@ class Agent:
             self.console.print(f"[red dim]✗ {summary}[/red dim]")
         else:
             self.console.print(f"[green dim]✓ {summary}[/green dim]")
+
+    def _run_with_spinner(self, label: str, tool_name: str, args: dict) -> tuple[str, bool]:
+        """Run a tool in a background thread while displaying an in-place spinner + elapsed time."""
+        result_holder: list = []
+        start = time.time()
+
+        def worker():
+            result_holder.append(tools_mod.call_tool(tool_name, args))
+
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
+
+        with self.console.status(
+            f"[dim]working…[/dim] {label} [dim](0s)[/dim]",
+            spinner="dots",
+            spinner_style="cyan",
+        ) as status:
+            while t.is_alive():
+                elapsed = int(time.time() - start)
+                status.update(f"[dim]working…[/dim] {label} [dim]({elapsed}s)[/dim]")
+                t.join(timeout=0.3)
+
+        return result_holder[0] if result_holder else ("(no result)", True)
 
     @staticmethod
     def _working_label(name: str, args: dict) -> str:

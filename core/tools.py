@@ -912,29 +912,226 @@ def install_packages(args):
 
 
 # ---------------------------------------------------------------------------
-# Scaffolding (Vite / Next / Astro / Remix / SvelteKit / Nuxt / Python / Rust / Go)
+# Scaffolding — file-generation templates (instant, no network) + npm fallbacks
 # ---------------------------------------------------------------------------
 
-_SCAFFOLDS = {
-    # JS/TS
-    "vite-react":         "npm create vite@latest {name} -- --template react-ts",
-    "vite-react-js":      "npm create vite@latest {name} -- --template react",
-    "vite-vue":           "npm create vite@latest {name} -- --template vue-ts",
-    "vite-svelte":        "npm create vite@latest {name} -- --template svelte-ts",
-    "vite-vanilla":       "npm create vite@latest {name} -- --template vanilla-ts",
-    "next":               "npx --yes create-next-app@latest {name} --ts --tailwind --app --eslint --src-dir --use-npm --no-import-alias",
-    "astro":              "npm create astro@latest {name} -- --template minimal --typescript strict --install --no-git --skip-houston",
-    "remix":              "npx --yes create-remix@latest {name} --template remix-run/remix/templates/remix --no-git-init --install",
-    "sveltekit":          "npx --yes sv create {name} --template minimal --types ts --no-add-ons",
-    "nuxt":               "npx --yes nuxi@latest init {name} --packageManager npm --no-gitInit",
-    # Python
-    "python-uv":          "uv init {name}",
-    "python-poetry":      "poetry new {name}",
-    "python-fastapi":     None,   # custom below
-    # Other
-    "rust":               "cargo new {name}",
-    "go":                 None,   # custom below
+def _write(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _scaffold_vite_react(root: Path, name: str):
+    """Generate a full Vite + React-TS + Tailwind CSS project without npm create."""
+    _write(root / "index.html", f"""\
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{name}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+""")
+    _write(root / "vite.config.ts", """\
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import path from 'path'
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: { '@': path.resolve(__dirname, './src') },
+  },
+})
+""")
+    _write(root / "tsconfig.json", """\
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src"]
 }
+""")
+    _write(root / "tsconfig.node.json", """\
+{
+  "compilerOptions": {
+    "composite": true,
+    "skipLibCheck": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true
+  },
+  "include": ["vite.config.ts"]
+}
+""")
+    _write(root / "tailwind.config.js", """\
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+      },
+    },
+  },
+  plugins: [],
+}
+""")
+    _write(root / "postcss.config.js", """\
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+}
+""")
+    _write(root / "package.json", f"""\
+{{
+  "name": "{name}",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {{
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  }},
+  "dependencies": {{
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }},
+  "devDependencies": {{
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.5.3",
+    "vite": "^5.4.8"
+  }}
+}}
+""")
+    _write(root / "src" / "index.css", """\
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --border: 240 5.9% 90%;
+    --accent: 240 4.8% 95.9%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+  }
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --border: 240 3.7% 15.9%;
+    --accent: 240 3.7% 15.9%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+  }
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground antialiased; }
+}
+""")
+    _write(root / "src" / "main.tsx", """\
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+""")
+    _write(root / "src" / "App.tsx", """\
+export default function App() {
+  return (
+    <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
+      <h1 className="text-4xl font-semibold tracking-tight">Hello from {name}</h1>
+    </div>
+  )
+}
+""".replace("{name}", name))
+    _write(root / "src" / "lib" / "utils.ts", """\
+import { clsx, type ClassValue } from 'clsx'
+import { twMerge } from 'tailwind-merge'
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
+""")
+    _write(root / ".gitignore", "node_modules\ndist\n.env\n.env.local\n")
+
+
+def _scaffold_vite_vue(root: Path, name: str):
+    _write(root / "package.json", f"""\
+{{
+  "name": "{name}",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {{ "dev": "vite", "build": "tsc && vite build", "preview": "vite preview" }},
+  "dependencies": {{ "vue": "^3.5.0" }},
+  "devDependencies": {{
+    "@vitejs/plugin-vue": "^5.1.4",
+    "typescript": "^5.5.3",
+    "vite": "^5.4.8",
+    "vue-tsc": "^2.1.6",
+    "tailwindcss": "^3.4.14",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47"
+  }}
+}}
+""")
+    _write(root / "vite.config.ts",
+           "import { defineConfig } from 'vite'\nimport vue from '@vitejs/plugin-vue'\n\nexport default defineConfig({ plugins: [vue()] })\n")
+    _write(root / "tailwind.config.js",
+           "export default { content: ['./index.html','./src/**/*.{vue,ts}'], theme: { extend: {} }, plugins: [] }\n")
+    _write(root / "postcss.config.js",
+           "export default { plugins: { tailwindcss: {}, autoprefixer: {} } }\n")
+    _write(root / "index.html",
+           f'<!doctype html>\n<html lang="en">\n<head><meta charset="UTF-8"/><title>{name}</title></head>\n<body><div id="app"></div><script type="module" src="/src/main.ts"></script></body>\n</html>\n')
+    _write(root / "src" / "main.ts",
+           "import { createApp } from 'vue'\nimport './index.css'\nimport App from './App.vue'\ncreateApp(App).mount('#app')\n")
+    _write(root / "src" / "index.css",
+           "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n")
+    _write(root / "src" / "App.vue",
+           f'<template>\n  <div class="min-h-screen flex items-center justify-center bg-zinc-950 text-white">\n    <h1 class="text-4xl font-semibold">{name}</h1>\n  </div>\n</template>\n')
+    _write(root / ".gitignore", "node_modules\ndist\n")
 
 
 def _scaffold_python_fastapi(path: Path):
@@ -961,9 +1158,32 @@ def _scaffold_go(path: Path):
     )
 
 
+# Templates handled by npm/npx (network required — slower)
+_NPM_SCAFFOLDS = {
+    "vite-react-js":  "npm create vite@latest {name} -- --template react",
+    "vite-svelte":    "npm create vite@latest {name} -- --template svelte-ts",
+    "vite-vanilla":   "npm create vite@latest {name} -- --template vanilla-ts",
+    "next":           "npx --yes create-next-app@latest {name} --ts --tailwind --app --eslint --src-dir --use-npm --no-import-alias",
+    "astro":          "npm create astro@latest {name} -- --template minimal --typescript strict --install --no-git --skip-houston",
+    "remix":          "npx --yes create-remix@latest {name} --template remix-run/remix/templates/remix --no-git-init --install",
+    "sveltekit":      "npx --yes sv create {name} --template minimal --types ts --no-add-ons",
+    "nuxt":           "npx --yes nuxi@latest init {name} --packageManager npm --no-gitInit",
+    "python-uv":      "uv init {name}",
+    "python-poetry":  "poetry new {name}",
+    "rust":           "cargo new {name}",
+}
+
+
 @tool(
     "scaffold",
-    "Scaffold a new project. Templates: vite-react, vite-react-js, vite-vue, vite-svelte, vite-vanilla, next, astro, remix, sveltekit, nuxt, python-uv, python-poetry, python-fastapi, rust, go. The project is created at ./<name>.",
+    (
+        "Scaffold a new project. "
+        "Instant (no network): vite-react, vite-vue, python-fastapi, go. "
+        "Requires npm/npx (slower): vite-react-js, vite-svelte, vite-vanilla, next, astro, remix, sveltekit, nuxt. "
+        "Also: python-uv, python-poetry, rust. "
+        "Project is created at <cwd>/<name>. "
+        "After scaffolding vite-react or vite-vue, run install_packages to install dependencies."
+    ),
     {
         "type": "object",
         "properties": {
@@ -978,15 +1198,25 @@ def scaffold(args):
     template = args["template"]
     name = args["name"]
     cwd = args.get("cwd") or "."
+    root = Path(cwd) / name
 
+    if template == "vite-react":
+        _scaffold_vite_react(root, name)
+        return (
+            f"scaffolded vite-react at {root} (instant — no npm create needed)\n"
+            f"next step: install_packages(manager='npm', cwd='{root}')"
+        )
+    if template == "vite-vue":
+        _scaffold_vite_vue(root, name)
+        return f"scaffolded vite-vue at {root}\nnext step: install_packages(manager='npm', cwd='{root}')"
     if template == "python-fastapi":
-        _scaffold_python_fastapi(Path(cwd) / name)
-        return f"scaffolded python-fastapi at {cwd}/{name}"
+        _scaffold_python_fastapi(root)
+        return f"scaffolded python-fastapi at {root}"
     if template == "go":
-        _scaffold_go(Path(cwd) / name)
-        return f"scaffolded go module at {cwd}/{name}"
+        _scaffold_go(root)
+        return f"scaffolded go module at {root}"
 
-    cmd = _SCAFFOLDS.get(template)
+    cmd = _NPM_SCAFFOLDS.get(template)
     if not cmd:
         return (f"unknown scaffold template: {template}", True)
     cmd = cmd.format(name=name)
@@ -994,7 +1224,7 @@ def scaffold(args):
     try:
         proc = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        return (f"scaffold timed out ({template})", True)
+        return (f"scaffold timed out after 600s ({template})", True)
     out = f"$ {cmd}\nexit {proc.returncode}\n{proc.stdout}\n{proc.stderr}"
     return (_truncate(out), proc.returncode != 0)
 
