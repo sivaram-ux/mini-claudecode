@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest -q)",
+      "Bash(pip install *)",
+      "Bash(python -m pip install --user pytest rich python-dotenv requests)",
+      "Bash(python -c \"import sys; sys.path.insert\\(0, '.'\\); from core.providers import make_provider; from core.agent import Agent; from core.tools import all_schemas; print\\('ok, schemas:', len\\(all_schemas\\(\\)\\)\\)\")"
+    ]
+  }
+}
